@@ -1,0 +1,30 @@
+{
+  "name": "kenya-hidden-champions",
+  "version": "1.0.0",
+  "description": "Kenya Hidden Champions Discovery Engine \u2014 monorepo root",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "pipeline": "node scripts/run_pipeline.js",
+    "daily": "node scripts/daily_discovery.js",
+    "backend": "npm --prefix backend run dev",
+    "frontend": "npm --prefix frontend run dev",
+    "compile": "npx hardhat compile --config hardhat.config.cjs",
+    "deploy:fuji": "npx hardhat run scripts/deploy.cjs --network fuji --config hardhat.config.cjs",
+    "verify-chain": "node -e \"import('./backend/chain.js').then(m => m.getChainStatus()).then(s => console.log(JSON.stringify(s,null,2))).catch(console.error)\"",
+    "node-version": "node -v",
+    "test": "hardhat test --config hardhat.config.cjs"
+  },
+  "dependencies": {
+    "csv-parse": "^5.6.0",
+    "csv-stringify": "^6.5.2",
+    "dotenv": "^16.4.5",
+    "@openzeppelin/contracts": "^5.0.0"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.26.0"
+  }
+}
