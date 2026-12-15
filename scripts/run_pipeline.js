@@ -1,309 +1,130 @@
 #!/usr/bin/env node
 /**
- * KHC-DE Pipeline Runner
- *
- * Runs the full ETL pipeline:
- *   1. Load  data/raw/raw_discoveries.csv
- *   2. Score each row (scoring_calculator.js)
- *   3. Apply validation gating  → Qualified / Needs Validation / Rejected
- *   4. Write data/processed/scored_candidates.csv
- *   5. Write data/profiles/<slug>.md  (one per company)
- *
- * Usage:
- *   node scripts/run_pipeline.js
+ * Pipeline: data/raw/leads.csv -> data/processed + data/dossiers + data/verified
+ *   node scripts/run_pipeline.js [--phase 1]
+ * Duplicate leads are dropped. Only fully evidenced companies reach 'Verified'.
  */
-
-import { createReadStream } from 'fs';
-import { writeFileSync, mkdirSync, existsSync } from 'fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync } from 'fs';
+import { createHash } from 'crypto';
 import { resolve, join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { parse } from 'csv-parse/sync';
 import { stringify } from 'csv-stringify/sync';
-import { calculateHiddenChampionScore } from './scoring_calculator.js';
-import { readFileSync } from 'fs';
+import { evaluate, GATE_FLAGS, TRI } from './scoring.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname  = dirname(__filename);
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const LEADS = process.env.LEADS_CSV || join(ROOT, 'data', 'raw', 'leads.csv');
+const OUT = process.env.OUT_DIR || join(ROOT, 'data');
 
-const REPO_ROOT             = resolve(__dirname, '..');
-const RAW_DISCOVERIES_CSV   = join(REPO_ROOT, 'data', 'raw', 'raw_discoveries.csv');
-const PROFILES_DIR          = join(REPO_ROOT, 'data', 'profiles');
-const OUT_SCORED_CSV        = join(REPO_ROOT, 'data', 'processed', 'scored_candidates.csv');
+const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
+const int = (x, d = 0) => { const n = parseInt(String(x ?? '').replace(/[^0-9]/g, ''), 10); return Number.isNaN(n) ? d : n; };
+const tri = (x) => { const v = String(x ?? '').trim().toLowerCase(); return TRI.includes(v) ? v : 'unknown'; };
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'company';
+const domain = (u) => String(u ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
+const CODES = { kenya: 'ke', uganda: 'ug', tanzania: 'tz', rwanda: 'rw', ethiopia: 'et', zambia: 'zm', nigeria: 'ng', ghana: 'gh', 'south africa': 'za', egypt: 'eg', morocco: 'ma' };
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function safeInt(x, defaultVal = null) {
-  if (x == null) return defaultVal;
-  const s = String(x).trim().replace(/[^0-9]/g, '');
-  if (!s) return defaultVal;
-  const n = parseInt(s, 10);
-  return isNaN(n) ? defaultVal : n;
+export function normalise(row, year = new Date().getUTCFullYear()) {
+  const founded = int(row.founded_year, null);
+  const c = {
+    company_name: (row.company_name ?? '').trim(),
+    country: (row.country ?? '').trim(),
+    phase: int(row.phase, null),
+    sector: (row.sector ?? '').trim(),
+    city: (row.city ?? '').trim(),
+    region: (row.region ?? '').trim(),
+    website: (row.website ?? '').trim(),
+    founded_year: founded,
+    years_operating: founded ? Math.max(year - founded, 0) : null,
+    founded_evidence_url: (row.founded_evidence_url ?? '').trim(),
+    ownership_evidence_url: (row.ownership_evidence_url ?? '').trim(),
+    ownership_summary: (row.ownership_summary ?? '').trim(),
+    named_customers: int(row.named_customers),
+    sites: int(row.sites),
+    staff_band: (row.staff_band ?? '').trim(),
+    distribution: (row.distribution ?? 'local').trim().toLowerCase() || 'local',
+    expansions: int(row.expansions),
+    exports: tri(row.exports) === 'yes' ? 'yes' : 'no',
+    evidence_urls: String(row.evidence_urls ?? '').split(';').map((u) => u.trim()).filter(Boolean),
+    retrieved_date: (row.retrieved_date ?? '').trim(),
+    notes: (row.notes ?? '').trim(),
+  };
+  for (const [k] of GATE_FLAGS) c[k] = tri(row[k]);
+  const code = CODES[c.country.toLowerCase()] ?? 'xx';
+  c.id = `${code}-${slug(c.company_name)}`;
+  return c;
 }
 
-function safeFloat(x, defaultVal = null) {
-  if (x == null) return defaultVal;
-  const s = String(x).trim();
-  if (!s) return defaultVal;
-  const n = parseFloat(s);
-  return isNaN(n) ? defaultVal : n;
+export function dossier(c, r) {
+  const L = (label, v) => `- **${label}:** ${v || 'not established'}`;
+  const checks = GATE_FLAGS.map(([k, why]) => `- ${why}: ${c[k]}`);
+  return [
+    `# ${c.company_name}`, '',
+    L('Country', c.country), L('Sector', c.sector), L('Base', [c.city, c.region].filter(Boolean).join(', ')),
+    L('Founded', c.founded_year), L('Website', c.website), '',
+    '## Ownership', c.ownership_summary || '_No ownership summary recorded._', '',
+    '### Unlisted checks', ...checks, '',
+    '## Scale and customers',
+    L('Named institutional customers', c.named_customers || ''), L('Sites', c.sites || ''), L('Staff band', c.staff_band),
+    L('Distribution', c.distribution), L('Exports', c.exports), L('Expansions in last 5 years', c.expansions || ''), '',
+    '## Score',
+    `**${r.scores.total}/100** (${r.status}${r.tier ? `, ${r.tier}` : ''})`,
+    `- Longevity ${r.scores.longevity}/20`, `- Customer depth ${r.scores.customer_depth}/20`, `- Footprint ${r.scores.footprint}/20`,
+    `- Growth ${r.scores.growth}/20`, `- Low visibility ${r.scores.low_visibility}/20`, '',
+    '## Open items', ...(r.reasons.length ? r.reasons.map((x) => `- ${x}`) : ['- none']), '',
+    '## Sources', L('Founding year', c.founded_evidence_url), L('Ownership', c.ownership_evidence_url),
+    ...c.evidence_urls.map((u) => `- ${u}`), L('Sources retrieved', c.retrieved_date), '',
+    c.notes ? `## Notes\n${c.notes}\n` : '',
+  ].join('\n').trimEnd() + '\n';
 }
 
-function flagTrue(row, key) {
-  return String(row[key] ?? 'false').trim().toLowerCase() === 'true';
-}
-
-function normalizeDomain(url) {
-  return (url ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, '')
-    .split('/')[0];
-}
-
-function extractYearsOperating(row) {
-  const founded = safeInt(row.founded_year);
-  if (founded == null) return null;
-  const years = new Date().getUTCFullYear() - founded;
-  return years < 0 ? null : years;
-}
-
-function slugify(name) {
-  return (name || 'company')
-    .replace(/[^a-zA-Z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .toLowerCase() || 'company';
-}
-
-// ---------------------------------------------------------------------------
-// Profile markdown generator
-// ---------------------------------------------------------------------------
-
-function generateProfileMarkdown(row, enrichment, scored, validation) {
-  const companyName = row.company_name || '(unknown)';
-  const sector      = row.sector       || '(unknown)';
-  const city        = row.city         || '(unknown)';
-  const county      = row.county       || '(unknown)';
-
-  const yearsOp    = enrichment.years_operating;
-  const reviewCnt  = enrichment.google_review_count;
-  const rating     = enrichment.google_rating;
-
-  const evidenceUrls = (row.evidence_urls || '')
-    .split(';')
-    .map(u => u.trim())
-    .filter(Boolean);
-
-  const lines = [
-    `# ${companyName}`,
-    '',
-    `**Sector:** ${sector}`,
-    `**Founder:** [Unknown—needs research]`,
-    `**Founded:** ${row.founded_year || '[Unknown—needs evidence]'}`,
-    `**Headquarters:** ${city}, ${county}`,
-    '',
-    '## Business Model',
-    `- ${sector} company serving institutional and commercial customers`,
-    '',
-    '## Why They Are Exceptional',
-    `- ${scored.classification} (Score: ${scored.total_score}/100)`,
-    `- Longevity: ${yearsOp != null ? yearsOp : '[Unknown]'} years of continuous operation`,
-    '- Evidence-based discovery through multiple sources',
-    '',
-    '## Growth Indicators',
-    `- Branches: ${enrichment.branches || '[Unknown]'}`,
-    `- Distribution: ${enrichment.distribution_coverage || 'local'}`,
-    `- Exports: ${enrichment.exports ? 'Yes' : 'No'}`,
-    `- New products: ${enrichment.new_products || '[Unknown]'}`,
-    '',
-    '## Hidden Champion Indicators',
-    `- Longevity: ${yearsOp != null ? yearsOp : '[Unknown—needs evidence]'} years`,
-    `- Trust score: ${scored.trust_score}/20`,
-    `- Operations score: ${scored.operations_score}/20`,
-    `- Growth score: ${scored.growth_score}/20`,
-    `- Invisibility score: ${scored.invisibility_score}/20`,
-    '',
-    `**Hidden Champion Score:** ${scored.total_score}/100 (${scored.classification})`,
-    '',
-    '## Evidence Links (verification sources used)',
-    ...(evidenceUrls.length
-      ? evidenceUrls.map(u => `- ${u}`)
-      : ['- [None provided in CSV evidence_urls; mark as Needs Validation]']),
-    '',
-    '---',
-    '## Validation Status',
-    `- Status: ${validation.validation_status}`,
-    `- Notes: ${validation.validation_notes}`,
-    '',
-    '## Scoring Breakdown',
-    `- Longevity Score: ${scored.longevity_score}`,
-    `- Trust Score: ${scored.trust_score}`,
-    `- Operations Score: ${scored.operations_score}`,
-    `- Growth Score: ${scored.growth_score}`,
-    `- Invisibility Score: ${scored.invisibility_score}`,
-  ];
-
-  return lines.join('\n').trimEnd() + '\n';
-}
-
-// ---------------------------------------------------------------------------
-// Main
-// ---------------------------------------------------------------------------
-
-function main() {
-  if (!existsSync(RAW_DISCOVERIES_CSV)) {
-    throw new Error(`Raw discoveries CSV not found: ${RAW_DISCOVERIES_CSV}`);
-  }
-
-  const csvContent = readFileSync(RAW_DISCOVERIES_CSV, 'utf8');
-  const rows = parse(csvContent, {
-    columns: true,
-    skip_empty_lines: true,
-    trim: true,
-    relax_column_count: true,   // tolerate rows with fewer columns (matches Python csv.DictReader)
-  });
-
-  if (rows.length === 0) {
-    console.log('No rows found in raw_discoveries.csv');
-    return;
-  }
-
-  mkdirSync(PROFILES_DIR, { recursive: true });
-  mkdirSync(join(REPO_ROOT, 'data', 'processed'), { recursive: true });
-
-  const scoredRows = [];
+export function run({ leadsPath = LEADS, outDir = OUT, phase = null, year } = {}) {
+  const rows = existsSync(leadsPath) ? parse(readFileSync(leadsPath, 'utf8'), { columns: true, skip_empty_lines: true, trim: true, relax_column_count: true }) : [];
+  const seen = new Map();
+  const warnings = [];
+  const companies = [];
 
   for (const row of rows) {
-    const businessId  = row.business_id  || 'row';
-    const companyName = row.company_name || 'unknown';
-
-    const yearsOperating   = extractYearsOperating(row);
-    const reviewsRating    = safeFloat(row.google_rating);
-    const reviewsCount     = safeInt(row.google_review_count, 0);
-    const institutionalRefs = safeInt(row.institutional_refs, 0);
-
-    const branches             = safeInt(row.branches, 0);
-    const warehouses           = safeInt(row.warehouses, 0);
-    const distributionCoverage = (row.distribution_coverage || 'local').trim() || 'local';
-
-    const newLocations  = safeInt(row.new_locations, 0);
-    const hiringVisible = flagTrue(row, 'hiring_visible');
-    const exports       = flagTrue(row, 'exports');
-    const newProducts   = safeInt(row.new_products, 0);
-
-    const vcFunded          = flagTrue(row, 'vc_funded');
-    const acceleratorAlumni = flagTrue(row, 'accelerator_alumni');
-    const mediaFeatured     = flagTrue(row, 'media_featured');
-    const linkedinHeavy     = flagTrue(row, 'linkedin_heavy');
-    const isStartup         = flagTrue(row, 'is_startup');
-
-    const scored = calculateHiddenChampionScore({
-      yearsOperating: yearsOperating ?? 0,
-      reviewsRating,
-      reviewsCount,
-      institutionalRefs,
-      branches,
-      warehouses,
-      distributionCoverage,
-      newLocations,
-      hiringVisible,
-      exports,
-      newProducts,
-      vcFunded,
-      acceleratorAlumni,
-      mediaFeatured,
-      linkedinHeavy,
-      isStartup,
-    });
-
-    // ------------------------------------------------------------------
-    // Validation gating  (mirrors Validation Checklist.md)
-    // Statuses: Qualified | Needs Validation | Rejected
-    // ------------------------------------------------------------------
-
-    // Stage 1: Existence & operations evidence
-    const websiteExists          = !!String(row.website ?? '').trim();
-    const physicalLocationExists = !!(String(row.city ?? '').trim() || String(row.county ?? '').trim());
-    const activeOpsEvidence      = (reviewsCount ?? 0) >= 5;
-    const stage1Ok = websiteExists && physicalLocationExists && activeOpsEvidence;
-
-    // Stage 2: Longevity
-    const longevityOk = yearsOperating != null && yearsOperating >= 5;
-
-    // Stage 3: Customer trust
-    const trustOk = reviewsCount > 0 && reviewsRating != null && reviewsRating >= 4.0;
-
-    // Exclusion checks
-    const exclusionFlags = [];
-    for (const key of ['vc_funded', 'accelerator_alumni', 'media_featured', 'linkedin_heavy', 'is_startup']) {
-      if (flagTrue(row, key)) exclusionFlags.push(key);
-    }
-
-    let validationStatus, validationNotes;
-
-    if (exclusionFlags.length > 0) {
-      validationStatus = 'Rejected';
-      validationNotes  = `Exclusion evidence confirmed: ${exclusionFlags.join(', ')}.`;
-    } else if (stage1Ok && longevityOk && trustOk && scored.total_score >= 60) {
-      validationStatus = 'Qualified';
-      validationNotes  = 'Evidence thresholds passed for existence/operations, longevity, and customer trust; exclusions not confirmed.';
-    } else {
-      validationStatus = 'Needs Validation';
-      const missing = [];
-      if (!stage1Ok)  missing.push('Stage 1 (existence/operations)');
-      if (!longevityOk) missing.push('Stage 2 (longevity)');
-      if (!trustOk)   missing.push('Stage 3 (customer trust)');
-      validationNotes = missing.length
-        ? `Insufficient evidence for full validation. Missing: ${missing.join(', ')}`
-        : 'Insufficient evidence for full validation.';
-    }
-
-    const validation = { validation_status: validationStatus, validation_notes: validationNotes };
-
-    const enrichment = {
-      years_operating:              yearsOperating,
-      google_rating:                reviewsRating,
-      google_review_count:          reviewsCount,
-      branches,
-      warehouses,
-      distribution_coverage:        distributionCoverage,
-      new_products:                 newProducts,
-      exports,
-      source_normalized_website_domain: normalizeDomain(row.website),
-    };
-
-    // Write profile markdown
-    const profileMd   = generateProfileMarkdown(row, enrichment, scored, validation);
-    const slug        = slugify(companyName);
-    const profilePath = join(PROFILES_DIR, `${slug}.md`);
-    writeFileSync(profilePath, profileMd, 'utf8');
-
-    scoredRows.push({
-      business_id:       businessId,
-      company_name:      companyName,
-      sector:            row.sector            || '',
-      city:              row.city              || '',
-      county:            row.county            || '',
-      years_operating:   yearsOperating,
-      longevity_score:   scored.longevity_score,
-      trust_score:       scored.trust_score,
-      operations_score:  scored.operations_score,
-      growth_score:      scored.growth_score,
-      invisibility_score: scored.invisibility_score,
-      total_score:       scored.total_score,
-      classification:    scored.classification,
-      validation_status: validationStatus,
-      scored_at:         new Date().toISOString(),
-    });
+    const c = normalise(row, year);
+    if (!c.company_name || !c.country) { warnings.push(`skipped row without name/country: ${JSON.stringify(row).slice(0, 60)}`); continue; }
+    if (phase && c.phase !== phase) continue;
+    const keys = [c.id, domain(c.website) && `d:${domain(c.website)}`].filter(Boolean);
+    const dup = keys.find((k) => seen.has(k));
+    if (dup) { warnings.push(`duplicate dropped: ${c.company_name} (matches ${seen.get(dup)})`); continue; }
+    keys.forEach((k) => seen.set(k, c.company_name));
+    companies.push(c);
   }
 
-  // Write scored CSV
-  const csvOut = stringify(scoredRows, { header: true });
-  writeFileSync(OUT_SCORED_CSV, csvOut, 'utf8');
+  const dossiersDir = join(outDir, 'dossiers');
+  mkdirSync(dossiersDir, { recursive: true });
+  mkdirSync(join(outDir, 'processed'), { recursive: true });
+  mkdirSync(join(outDir, 'verified'), { recursive: true });
+  for (const f of readdirSync(dossiersDir)) if (f.endsWith('.md')) rmSync(join(dossiersDir, f));
 
-  console.log(`✓ Wrote ${scoredRows.length} scored candidates → ${OUT_SCORED_CSV}`);
-  console.log(`✓ Wrote ${scoredRows.length} profiles          → ${PROFILES_DIR}`);
+  const out = [];
+  const registry = [];
+  for (const c of companies) {
+    const r = evaluate(c);
+    const md = dossier(c, r);
+    writeFileSync(join(dossiersDir, `${c.id}.md`), md, 'utf8');
+    const rec = { ...c, status: r.status, tier: r.tier, total_score: r.scores.total, scores: r.scores, open_items: r.reasons, dossier_hash: sha256(md) };
+    out.push(rec);
+    if (r.status === 'Verified') registry.push({ id: c.id, company_name: c.company_name, country: c.country, sector: c.sector, score: r.scores.total, tier: r.tier, dossier_hash: rec.dossier_hash });
+  }
+  registry.sort((a, b) => b.score - a.score || a.company_name.localeCompare(b.company_name));
+
+  writeFileSync(join(outDir, 'processed', 'companies.json'), JSON.stringify(out, null, 2));
+  writeFileSync(join(outDir, 'processed', 'companies.csv'), stringify(out.map((o) => ({
+    id: o.id, company_name: o.company_name, country: o.country, phase: o.phase, sector: o.sector, status: o.status, tier: o.tier,
+    total_score: o.total_score, ...o.scores, open_items: o.open_items.join(' | '),
+  })), { header: true }));
+  writeFileSync(join(outDir, 'verified', 'registry.json'), JSON.stringify(registry, null, 2));
+  return { companies: out, registry, warnings };
 }
 
-main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const i = process.argv.indexOf('--phase');
+  const { companies, registry, warnings } = run({ phase: i > -1 ? int(process.argv[i + 1], null) : null });
+  warnings.forEach((w) => console.warn('warn:', w));
+  const by = (s) => companies.filter((c) => c.status === s).length;
+  console.log(`${companies.length} leads | ${registry.length} verified | ${by('Needs evidence')} need evidence | ${by('Below threshold')} below threshold | ${by('Excluded')} excluded`);
+}

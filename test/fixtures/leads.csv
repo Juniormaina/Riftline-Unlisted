@@ -1,0 +1,6 @@
+company_name,country,phase,sector,city,region,website,founded_year,founded_evidence_url,ownership_evidence_url,ownership_summary,listed,multinational_owned,pe_vc_backed,state_owned,accelerator_alumni,startup_media,named_customers,sites,staff_band,distribution,expansions,exports,evidence_urls,retrieved_date,notes
+Fixture Good Ltd,Kenya,1,Packaging,Nakuru,Nakuru,https://good.example.com,1990,https://good.example.com/about,https://registry.example.org/good,Family owned,no,no,no,no,no,no,4,3,250+,national,2,yes,https://news.example.com/a,2026-12-01,
+Fixture Listed Plc,Kenya,1,Cement,Nairobi,Nairobi,https://listed.example.com,1950,https://listed.example.com/about,https://registry.example.org/listed,Listed,yes,no,no,no,no,no,9,9,250+,national,3,yes,,2026-12-01,
+Fixture Thin Ltd,Kenya,1,Printing,Kisumu,Kisumu,https://thin.example.com,2000,,,,unknown,no,no,no,no,no,0,1,10-49,local,0,no,,,
+Fixture Good Ltd,Kenya,1,Packaging,Nakuru,Nakuru,https://good.example.com,1990,,,,no,no,no,no,no,no,4,3,250+,national,2,yes,,,
+Fixture Young Ltd,Uganda,2,Feeds,Kampala,Central,https://young.example.com,2023,https://young.example.com/about,https://registry.example.org/young,Founder owned,no,no,no,no,no,no,5,2,50-249,regional,1,no,,2026-12-01,
