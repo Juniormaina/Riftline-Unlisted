@@ -6,310 +6,70 @@ import path from 'path';
 import crypto from 'crypto';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
-import {
-  getChainStatus,
-  registerChampionOnChain,
-  getChampionFromChain,
-} from './chain.js';
+import { getChainStatus, anchorCompany, readAnchor } from './chain.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const COMPANIES = path.join(ROOT, 'data', 'processed', 'companies.json');
+const REGISTRY = path.join(ROOT, 'data', 'verified', 'registry.json');
+const DOSSIERS = path.join(ROOT, 'data', 'dossiers');
+const PORT = process.env.PORT || 5000;
 
-const REPO_ROOT = path.resolve(__dirname, '..');
-const DATA_PROCESSED = path.join(REPO_ROOT, 'data', 'processed');
-const PROFILES_DIR = path.join(REPO_ROOT, 'data', 'profiles');
-const VERIFIED_DIR = path.join(REPO_ROOT, 'data', 'verified');
-const PUBLIC_REGISTRY_PATH = path.join(VERIFIED_DIR, 'public_registry.json');
-const SCORED_CANDIDATES_CSV = path.join(DATA_PROCESSED, 'scored_candidates.csv');
-
+const readJson = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : []);
 const app = express();
-const PORT = 5000;
-
-app.use(cors({
-  origin: '*',
-  credentials: true,
-  methods: '*',
-  allowedHeaders: '*'
-}));
-
+app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:3000' }));
 app.use(express.json());
 
-// Pipeline runs and on-chain writes spend resources, so they need ADMIN_API_KEY.
+/** State-changing endpoints need ADMIN_API_KEY; with no key set they are disabled. */
 function requireAdmin(req, res, next) {
   const expected = process.env.ADMIN_API_KEY;
-  if (!expected) {
-    return res.status(503).json({ error: 'ADMIN_API_KEY is not set; write endpoints are disabled' });
-  }
+  if (!expected) return res.status(503).json({ error: 'ADMIN_API_KEY is not set; write endpoints are disabled' });
   const given = Buffer.from(req.get('x-api-key') ?? '');
   const want = Buffer.from(expected);
-  if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
-    return res.status(401).json({ error: 'Invalid or missing x-api-key header' });
-  }
+  if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) return res.status(401).json({ error: 'Invalid or missing x-api-key' });
   next();
 }
 
-function sha256Text(s) {
-  return crypto.createHash('sha256').update(s, 'utf8').digest('hex');
-}
+const summary = (c) => ({ id: c.id, company_name: c.company_name, country: c.country, phase: c.phase, sector: c.sector, status: c.status, tier: c.tier, score: c.total_score });
 
-function ensurePublicRegistry() {
-  try {
-    fs.mkdirSync(VERIFIED_DIR, { recursive: true });
-    if (!fs.existsSync(PUBLIC_REGISTRY_PATH)) {
-      fs.writeFileSync(PUBLIC_REGISTRY_PATH, '[]', 'utf8');
-    }
-    const content = fs.readFileSync(PUBLIC_REGISTRY_PATH, 'utf8');
-    return JSON.parse(content);
-  } catch (e) {
-    fs.writeFileSync(PUBLIC_REGISTRY_PATH, '[]', 'utf8');
-    return [];
-  }
-}
+app.get('/', (_req, res) => res.json({ ok: true, service: 'Riftline Unlisted API' }));
 
-function writePublicRegistry(entries) {
-  fs.mkdirSync(VERIFIED_DIR, { recursive: true });
-  fs.writeFileSync(PUBLIC_REGISTRY_PATH, JSON.stringify(entries, null, 2), 'utf8');
-}
-
-function loadScoredCandidates() {
-  if (!fs.existsSync(SCORED_CANDIDATES_CSV)) {
-    throw { status: 404, message: `Missing ${SCORED_CANDIDATES_CSV}. Run POST /api/pipeline/run first.` };
-  }
-
-  const content = fs.readFileSync(SCORED_CANDIDATES_CSV, 'utf8');
-  const lines = content.trim().split('\n');
-  const headers = lines[0].split(',');
-  
-  const results = [];
-  for (let i = 1; i < lines.length; i++) {
-    const values = parseCsvLine(lines[i]);
-    const row = {};
-    headers.forEach((h, idx) => row[h.trim()] = values[idx] || '');
-    
-    const score = row.total_score;
-    results.push({
-      id: String(i - 1),
-      business_id: String(row.business_id || i - 1),
-      company_name: String(row.company_name || ''),
-      sector: String(row.sector || ''),
-      location: [row.city, row.county].filter(x => x?.trim()).join(', '),
-      score: score && score === score ? parseFloat(score) : null,
-      classification: row.classification,
-      validation_status: row.validation_status
-    });
-  }
-  return results;
-}
-
-function parseCsvLine(line) {
-  const result = [];
-  let current = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    if (char === '"') {
-      inQuotes = !inQuotes;
-    } else if (char === ',' && !inQuotes) {
-      result.push(current);
-      current = '';
-    } else {
-      current += char;
-    }
-  }
-  result.push(current);
-  return result;
-}
-
-function profilePathById(id, companyName) {
-  const safeSlug = companyName.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'company';
-  let p = path.join(PROFILES_DIR, `${safeSlug}.md`);
-  if (fs.existsSync(p)) return p;
-  
-  const fallback = path.join(PROFILES_DIR, 'unknown.md');
-  if (fs.existsSync(fallback)) return fallback;
-  
-  return null;
-}
-
-function parseProfileMarkdown(md) {
-  const out = { profile_markdown: md };
-  const m = md.match(/Hidden Champion Score:\s*([0-9]+)\/100\s*\(([^)]+)\)/);
-  if (m) {
-    out.score = parseInt(m[1], 10);
-    out.classification = m[2].trim();
-  }
-  return out;
-}
-
-function updatePublicRegistryFromProfiles(candidates) {
-  const entries = [];
-
-  for (const c of candidates) {
-    // Verify stage: only Qualified candidates are included in the public registry.
-    // This keeps the registry as a trust-layer view, not a draft/working set.
-    if (c.validation_status !== 'Qualified') continue;
-
-    const profPath = profilePathById(c.id, c.company_name || '');
-    if (!profPath || !fs.existsSync(profPath)) continue;
-
-    const md = fs.readFileSync(profPath, 'utf8');
-    const profileHash = sha256Text(md);
-
-    entries.push({
-      company: c.company_name,
-      sector: c.sector,
-      score: c.score,
-      validation_status: c.validation_status,
-      profile_hash: profileHash,
-      timestamp: new Date().toISOString()
-    });
-  }
-
-  entries.sort((a, b) => (-(a.score || 0) || 0) - (-(b.score || 0) || 0) || (a.company || '').localeCompare(b.company || ''));
-  writePublicRegistry(entries);
-}
-app.get('/', (req, res) => {
-  res.json({ ok: true, service: 'KHC-DE Backend (Node.js)', port: PORT });
+app.get('/api/companies', (req, res) => {
+  let items = readJson(COMPANIES).map(summary);
+  if (req.query.status) items = items.filter((c) => c.status === req.query.status);
+  if (req.query.country) items = items.filter((c) => c.country.toLowerCase() === String(req.query.country).toLowerCase());
+  res.json({ items });
 });
 
-app.get('/api/discover', (req, res) => {
-  try {
-    const candidates = loadScoredCandidates();
-    res.json({ items: candidates });
-  } catch (e) {
-    res.status(e.status || 500).json({ detail: e.message || 'Internal error' });
-  }
+app.get('/api/companies/:id', (req, res) => {
+  const c = readJson(COMPANIES).find((x) => x.id === req.params.id);
+  if (!c) return res.status(404).json({ error: 'Not found' });
+  const file = path.join(DOSSIERS, `${path.basename(c.id)}.md`);
+  res.json({ ...c, dossier_markdown: fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '' });
 });
 
-app.get('/api/profile/:id', (req, res) => {
-  try {
-    const candidates = loadScoredCandidates();
-    const idx = parseInt(req.params.id, 10);
-    
-    if (isNaN(idx) || idx < 0 || idx >= candidates.length) {
-      return res.status(404).json({ detail: 'Profile not found' });
-    }
-    
-    const c = candidates[idx];
-    const profPath = profilePathById(c.id, c.company_name || '');
-    
-    if (!profPath) {
-      return res.status(404).json({ detail: 'Profile markdown not found' });
-    }
-    
-    const md = fs.readFileSync(profPath, 'utf8');
-    const parsed = parseProfileMarkdown(md);
-    
-    parsed.id = c.id;
-    parsed.company = c.company_name;
-    parsed.sector = c.sector;
-    parsed.location = c.location;
-    parsed.score = parsed.score ?? c.score;
-    parsed.validation_status = c.validation_status;
-    
-    res.json(parsed);
-  } catch (e) {
-    res.status(e.status || 500).json({ detail: e.message || 'Internal error' });
-  }
+app.get('/api/registry', (_req, res) => res.json({ items: readJson(REGISTRY) }));
+
+app.post('/api/pipeline/run', requireAdmin, (_req, res) => {
+  const proc = spawn(process.execPath, [path.join(ROOT, 'scripts', 'run_pipeline.js')], { cwd: ROOT });
+  let out = '', err = '';
+  proc.stdout.on('data', (d) => (out += d));
+  proc.stderr.on('data', (d) => (err += d));
+  proc.on('close', (code) => (code === 0 ? res.json({ ok: true, output: out.slice(-2000), warnings: err.slice(-2000) }) : res.status(500).json({ error: err.slice(-2000) })));
 });
 
-app.get('/api/registry', (req, res) => {
-  try {
-    const entries = ensurePublicRegistry();
-    res.json({ items: entries });
-  } catch (e) {
-    res.status(500).json({ detail: e.message || 'Internal error' });
-  }
+app.get('/api/chain/status', async (_req, res) => {
+  try { res.json(await getChainStatus()); } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/pipeline/run', requireAdmin, (req, res) => {
-  const scriptPath = path.join(REPO_ROOT, 'scripts', 'run_pipeline.js');
-
-  if (!fs.existsSync(scriptPath)) {
-    return res.status(500).json({ detail: `Missing pipeline script at ${scriptPath}` });
-  }
-
-  const proc = spawn(process.execPath, [scriptPath], { cwd: REPO_ROOT });
-
-  let stdout = '';
-  let stderr = '';
-
-  proc.stdout.on('data', data => { stdout += data.toString(); });
-  proc.stderr.on('data', data => { stderr += data.toString(); });
-
-  proc.on('close', code => {
-    try {
-      const candidates = loadScoredCandidates();
-      updatePublicRegistryFromProfiles(candidates);
-    } catch (e) {
-      console.error('Failed to update registry:', e.message);
-    }
-
-    if (code !== 0) {
-      return res.status(500).json({ detail: stderr.slice(-2000) });
-    }
-
-    res.json({
-      ok: true,
-      stdout: stdout.slice(-2000),
-      stderr: stderr.slice(-2000),
-    });
-  });
+/** Anchors a Verified registry entry. The record comes from the pipeline output, never from the request. */
+app.post('/api/chain/anchor/:id', requireAdmin, async (req, res) => {
+  const entry = readJson(REGISTRY).find((x) => x.id === req.params.id);
+  if (!entry) return res.status(404).json({ error: 'Not in the verified registry' });
+  try { res.json({ ok: true, ...(await anchorCompany(entry)) }); } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// ---------------------------------------------------------------------------
-// Chain endpoints — Avalanche Fuji
-// ---------------------------------------------------------------------------
-
-/** GET /api/chain/status — Fuji connectivity, block number, wallet, registry */
-app.get('/api/chain/status', async (req, res) => {
-  try {
-    const status = await getChainStatus();
-    res.json(status);
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
+app.get('/api/chain/anchor/:id', async (req, res) => {
+  try { res.json(await readAnchor(req.params.id)); } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-/**
- * POST /api/chain/register
- * Body: { businessId, companyName, sector, score, profileHash }
- * Calls KHCRegistry.verifyChampion() on Fuji and returns the tx hash.
- */
-app.post('/api/chain/register', requireAdmin, async (req, res) => {
-  const { businessId, companyName, sector, score, profileHash } = req.body ?? {};
-
-  if (!businessId || !companyName || !sector || score == null || !profileHash) {
-    return res.status(400).json({
-      error: 'Required fields: businessId, companyName, sector, score, profileHash',
-    });
-  }
-
-  try {
-    const result = await registerChampionOnChain(businessId, companyName, sector, score, profileHash);
-    res.json({ ok: true, ...result });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-/**
- * GET /api/chain/champion/:businessId
- * Reads a champion record directly from the KHCRegistry on Fuji.
- */
-app.get('/api/chain/champion/:businessId', async (req, res) => {
-  try {
-    const record = await getChampionFromChain(req.params.businessId);
-    res.json(record);
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-// ---------------------------------------------------------------------------
-
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
-  console.log(`Chain status:  GET  http://localhost:${PORT}/api/chain/status`);
-  console.log(`Register:      POST http://localhost:${PORT}/api/chain/register`);
-});
+app.listen(PORT, () => console.log(`Riftline API on http://localhost:${PORT}`));

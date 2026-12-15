@@ -1,65 +1,60 @@
-# Riftline Unlisted 
+# Riftline Unlisted
 
-**Riftline Unlisted** is a business intelligence and field-verification engine that discovers steady, profitable, off-market African businesses operating quietly outside startup hype.
+Verified intelligence on **unlisted African businesses**: independent, profitable operators that sit outside public markets, multinational groups and PE or venture portfolios. Built for US and European investors, family offices, DFIs and cross-border deal scouts.
 
-Designed for **US and European investors**—including private equity firms, family offices, development finance institutions (DFIs), and cross-border deal scouts—the system surfaces high-conviction, real-economy companies that rarely appear on Crunchbase, PitchBook, or demo-day lists.
+Progress and phase plan: [`progress.md`](progress.md).
 
-> **Stack:** Node.js ≥ 22 · Express · Next.js 16 · Solidity (Avalanche)
+## What "unlisted" means here
+A company qualifies only if it is evidenced to be **none** of the following:
 
----
+- listed on any stock exchange
+- owned by a multinational
+- private-equity or venture-capital backed
+- state owned
+- an accelerator alumnus, startup-competition regular, or regular startup-media subject
 
-## Why Riftline Unlisted
+It must also be Africa-based, operating **5+ years**, and have at least one named institutional customer. "Unknown" is never a pass: unchecked means not verified. Full rules in [`docs/Definition.md`](docs/Definition.md).
 
-Cross-border capital in East Africa often over-indexes on venture-backed, media-visible tech startups while overlooking durable operators with multi-year cash flow and institutional customer trust.
+## How Riftline differs from what already exists
+| Existing approach | Gap | Riftline |
+|---|---|---|
+| Self-nominated rankings and awards | Companies that enter are the ones already seeking visibility; entry is the filter | Researched from registries and filings; companies never apply or pay |
+| Showcase and membership networks | Promote members; no published evidence or ownership test | Every claim links to a source; ownership independence is a hard gate |
+| Paid data and credit-report platforms | Broad coverage, opaque scoring, no independence check | Open scoring model, plain-text dossiers, ownership and listing status checked per company |
+| Business directories | Self-listed, unverified, popularity-driven | No reviews or popularity signals used anywhere in scoring |
 
-Riftline Unlisted focuses on businesses that:
-- Serve institutional, commercial, or industrial customers
-- Maintain consistent quality and operating history over years
-- Scale through disciplined execution rather than hype
-- Build defensible trust through real-world outcomes
+Three things are built in that none of the above offer:
 
----
+1. **A hard unlisted gate.** Listed, multinational, PE/VC or state-owned companies are excluded regardless of score. A strong score cannot buy a way in.
+2. **Evidence or nothing.** `Verified` requires a founding-year source, an ownership source and a named customer. The pipeline refuses to promote anything less.
+3. **Tamper-evident dossiers.** Each verified dossier is hashed (SHA-256) and the hash can be anchored on Avalanche, so an investor can confirm the document in front of them is the one that passed verification.
 
-## Discovery & Verification Funnel
+## Pipeline
+`data/raw/leads.csv` → normalise and de-duplicate → gate → score → dossier → registry
 
-It runs a repeatable 7-stage pipeline to turn raw market signals into vetted profiles:
+```bash
+nvm use                      # Node 22
+npm install
+npm test                     # pipeline tests + contract tests
+npm run pipeline             # or: npm run pipeline -- --phase 1
+npm run backend              # API on :5000
+npm run frontend             # UI on :3000
+```
 
-1. **Source Collection** — Gather leads from registries, directories, trade/industry signals, and ground research
-2. **Normalization & De-Duplication** — Standardize entities and merge duplicate records
-3. **Enrichment** — Append operational, sector, scale, and footprint context
-4. **Scoring** — Evaluate candidates against the repository's structured scoring framework
-5. **Validation** — Verify claims and operational signals through a strict validation checklist
-6. **Profiling** — Compile standardized company dossiers for investor review
-7. **Outreach** — Structure founder and stakeholder engagement
+Copy `env.example` to `.env`. Set `ADMIN_API_KEY` before using the write endpoints. Contract deployment: `npm run deploy:fuji`.
 
----
+## Layout
+```
+docs/        definition, scoring, validation checklist, sources, schema, dossier template, outreach
+scripts/     scoring.js, run_pipeline.js, deploy.cjs
+contracts/   RiftlineRegistry.sol
+backend/     Express API
+frontend/    Next.js UI
+data/        raw/leads.csv in; processed, dossiers, verified out
+test/        pipeline and contract tests
+```
 
-##  Criteria (High Level)
-
-### Must Satisfy (Required)
-- Africa-founded or Africa-based operations
-- Operating for **5+ years** (exceptions documented where warranted)
-- Strong customer trust and operational durability signals
-- Low or no mainstream startup-ecosystem visibility
-
-### Must Exclude (Disqualifiers)
-- Venture capital–backed companies
-- Frequent coverage in startup/tech media (e.g., TechCabal, Disrupt Africa, TechCrunch)
-- Accelerator alumni or regular startup competition entrants
-- Heavy LinkedIn/PR startup-style positioning
-- Categorized primarily as a venture AI, fintech, or Web3 startup
-
-See [`Hidden Champion Definition.md`](Hidden%20Champion%20Definition.md) for full inclusion and exclusion rules.
-
----
-
-## Repository Structure & Key Docs
-
-- [`Hidden Champion Definition.md`](Hidden%20Champion%20Definition.md) — Target profile, inclusion rules, and exclusion criteria
-- [`Scoring Model.md`](Scoring%20Model.md) — Candidate scoring methodology
-- [`Validation Checklist.md`](Validation%20Checklist.md) — Verification gates and evidence checks
-- [`Company Profile Template.md`](Company%20Profile%20Template.md) — Standardized output template for vetted businesses
-- [`Founder Outreach.md`](Founder%20Outreach.md) — Outreach framework and messaging
-- [`SOP.md`](SOP.md) & [`Repeatable Pipeline SOP — Technical.md`](Repeatable%20Pipeline%20SOP%20—%20Technical.md) — Operational and technical runbooks
-- [`Sources.md`](Sources.md) & [`Database Schema.md`](Database%20Schema.md) — Data sources and schema definitions
-- `backend/`, `contracts/`, `frontend/`, `scripts/`, `test/`, `data/` — Application code, smart contracts, UI, scripts, tests, and datasets
+## Principles
+- No pay-to-play, no self-nomination.
+- No claim without a link.
+- Scores explain; gates decide.
