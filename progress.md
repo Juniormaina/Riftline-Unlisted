@@ -5,7 +5,7 @@ Last updated: 2026-12-15
 ## Status
 | Phase | Scope | Target verified | Verified | Status |
 |---|---|---|---|---|
-| 1 | Kenya | 50 | 0 | In progress |
+| 1 | Kenya | 50 | 0 | In progress (4 leads, 0 verified) |
 | 2 | Uganda, Tanzania | 50 | 0 | Not started |
 | 3 | Rwanda, Ethiopia, Zambia | 40 | 0 | Not started |
 | 4 | Nigeria, Ghana, Côte d'Ivoire | 50 | 0 | Not started |
@@ -21,7 +21,14 @@ Phases 2 onward are a proposed order and can be reshuffled once Phase 1 shows ho
 - [x] Pipeline and contract tests passing
 - [x] Earlier unverified candidates removed; none are carried over
 
+### Learned from the first sweep (food and agro, 2026-12-17)
+- Finding candidates is easy; verifying them is the bottleneck. Four leads found, none verifiable yet: no named institutional customer was found for any, and the six ownership checks were not run.
+- Revised approach: build the ownership checks once, centrally (NSE issuer list, competition-authority merger notices, PE and VC portfolio pages), then apply them to every lead instead of per company.
+- Look for customers through procurement award notices and supplier lists, not company websites.
+- Expect roughly 1 verified company per 3 to 4 leads; the ~150-lead target stands.
+
 ### Next
+- [ ] Build the central ownership-check lists (listed, multinational, PE/VC) as files in `data/checks/`
 - [ ] Source the Kenya ownership checks: exchange listing list, competition-authority merger notices, PE and VC portfolio pages (see `docs/Sources.md`)
 - [ ] Build the lead list by sector sweep (aim for ~150 leads to reach 50 verified)
 - [ ] Verify each lead against `docs/Validation.md`; record sources in `data/raw/leads.csv`
@@ -32,7 +39,7 @@ Phases 2 onward are a proposed order and can be reshuffled once Phase 1 shows ho
 ### Sector sweep (Kenya)
 | Sector | Leads | Verified |
 |---|---|---|
-| Food, beverage, agro-processing | 0 | 0 |
+| Food, beverage, agro-processing | 4 | 0 |
 | Packaging, plastics, chemicals | 0 | 0 |
 | Construction materials and fabrication | 0 | 0 |
 | Pharma, medical supply | 0 | 0 |
@@ -44,4 +51,5 @@ Phases 2 onward are a proposed order and can be reshuffled once Phase 1 shows ho
 Each phase repeats Phase 1: ownership sources for the new country first, then sector sweep, then verification. Country-specific registry and exchange sources are added to `docs/Sources.md` when the phase starts.
 
 ## Log
+- 2026-12-17: First food and agro sweep: 4 leads, 0 verified. See Phase 1 notes.
 - 2026-12-15: Project restarted as Riftline Unlisted. Scope widened to Africa, unlisted-only rule adopted, phase plan written.
