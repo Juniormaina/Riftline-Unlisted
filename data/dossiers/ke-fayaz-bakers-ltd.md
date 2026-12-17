@@ -10,12 +10,13 @@
 Family-owned, now 4th generation (owner names not seen)
 
 ### Unlisted checks
-- listed on a stock exchange: unknown
+- listed on a stock exchange: no
 - owned by a multinational: unknown
 - private-equity or venture backed: unknown
 - state owned: unknown
 - accelerator alumnus or startup-competition regular: unknown
 - regular startup-media coverage: unknown
+- central check, listed: not on the exchange list in data/checks (name match only; subsidiaries of listed groups need a manual check)
 
 ## Scale and customers
 - **Named institutional customers:** not established
@@ -34,7 +35,6 @@ Family-owned, now 4th generation (owner names not seen)
 - Low visibility 10/20
 
 ## Open items
-- listed on a stock exchange: not yet checked
 - owned by a multinational: not yet checked
 - private-equity or venture backed: not yet checked
 - state owned: not yet checked

@@ -29,3 +29,6 @@ Each phase adds its own registry, exchange list and competition-authority source
 - Review-site ratings and counts
 - Social-media follower counts
 - Paid placements or self-submitted listings
+
+## Central check lists
+See `data/checks/README.md`. Lists carry their source URL per row and a retrieval date; refresh every 6 months.

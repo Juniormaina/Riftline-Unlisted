@@ -11,10 +11,12 @@ import { fileURLToPath } from 'url';
 import { parse } from 'csv-parse/sync';
 import { stringify } from 'csv-stringify/sync';
 import { evaluate, GATE_FLAGS, TRI } from './scoring.js';
+import { loadChecks, applyChecks } from './checks.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const LEADS = process.env.LEADS_CSV || join(ROOT, 'data', 'raw', 'leads.csv');
 const OUT = process.env.OUT_DIR || join(ROOT, 'data');
+const CHECKS = process.env.CHECKS_DIR || join(ROOT, 'data', 'checks');
 
 const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
 const int = (x, d = 0) => { const n = parseInt(String(x ?? '').replace(/[^0-9]/g, ''), 10); return Number.isNaN(n) ? d : n; };
@@ -62,7 +64,7 @@ export function dossier(c, r) {
     L('Country', c.country), L('Sector', c.sector), L('Base', [c.city, c.region].filter(Boolean).join(', ')),
     L('Founded', c.founded_year), L('Website', c.website), '',
     '## Ownership', c.ownership_summary || '_No ownership summary recorded._', '',
-    '### Unlisted checks', ...checks, '',
+    '### Unlisted checks', ...checks, ...(c.checks ?? []).map((x) => `- central check, ${x}`), '',
     '## Scale and customers',
     L('Named institutional customers', c.named_customers || ''), L('Sites', c.sites || ''), L('Staff band', c.staff_band),
     L('Distribution', c.distribution), L('Exports', c.exports), L('Expansions in last 5 years', c.expansions || ''), '',
@@ -77,7 +79,8 @@ export function dossier(c, r) {
   ].join('\n').trimEnd() + '\n';
 }
 
-export function run({ leadsPath = LEADS, outDir = OUT, phase = null, year } = {}) {
+export function run({ leadsPath = LEADS, outDir = OUT, checksDir = CHECKS, phase = null, year } = {}) {
+  const listsFor = loadChecks(checksDir);
   const rows = existsSync(leadsPath) ? parse(readFileSync(leadsPath, 'utf8'), { columns: true, skip_empty_lines: true, trim: true, relax_column_count: true }) : [];
   const seen = new Map();
   const warnings = [];
@@ -85,6 +88,7 @@ export function run({ leadsPath = LEADS, outDir = OUT, phase = null, year } = {}
 
   for (const row of rows) {
     const c = normalise(row, year);
+    if (c.country) applyChecks(c, listsFor(c.country));
     if (!c.company_name || !c.country) { warnings.push(`skipped row without name/country: ${JSON.stringify(row).slice(0, 60)}`); continue; }
     if (phase && c.phase !== phase) continue;
     const keys = [c.id, domain(c.website) && `d:${domain(c.website)}`].filter(Boolean);
