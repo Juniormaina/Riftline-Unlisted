@@ -24,13 +24,16 @@
     ],
     "retrieved_date": "2026-12-17",
     "notes": "FAILS named-customer test: no named institutional customer found in 3 pages. 800+ staff, ~100k t wheat/yr. Founding year from blog plus pressreader (1977, 42 yrs in 2019). Uganda/Tanzania plants only planned. Flags not specifically checked. Blog is secondary source.",
-    "listed": "unknown",
+    "listed": "no",
     "multinational_owned": "unknown",
     "pe_vc_backed": "unknown",
     "state_owned": "unknown",
     "accelerator_alumni": "unknown",
     "startup_media": "unknown",
     "id": "ke-united-millers-ltd",
+    "checks": [
+      "listed: not on the exchange list in data/checks (name match only; subsidiaries of listed groups need a manual check)"
+    ],
     "status": "Needs evidence",
     "tier": "",
     "total_score": 45,
@@ -43,7 +46,6 @@
       "total": 45
     },
     "open_items": [
-      "listed on a stock exchange: not yet checked",
       "owned by a multinational: not yet checked",
       "private-equity or venture backed: not yet checked",
       "state owned: not yet checked",
@@ -51,7 +53,7 @@
       "regular startup-media coverage: not yet checked",
       "no named institutional customer"
     ],
-    "dossier_hash": "ecc4aa75c4b2ea82024c86a152b1e2fd9a31b8f799652c49a76c67b1e6b51c16"
+    "dossier_hash": "8afd3fe7708398c98b352fc80fdd46a63e00458d1f66be6356aca3c58485cddf"
   },
   {
     "company_name": "Bakex Millers Ltd",
@@ -78,13 +80,16 @@
     ],
     "retrieved_date": "2026-12-17",
     "notes": "FAILS named-customer test: only related-party Broadway Bakery (~30% of flour) named; others unnamed. About 300 staff (2018). Expansions: 2012, 2017, 2018 mills. Info is 2018-19; no exports seen. Flags not specifically checked; Broadway Group is large so size doubt.",
-    "listed": "unknown",
+    "listed": "no",
     "multinational_owned": "unknown",
     "pe_vc_backed": "unknown",
     "state_owned": "unknown",
     "accelerator_alumni": "unknown",
     "startup_media": "unknown",
     "id": "ke-bakex-millers-ltd",
+    "checks": [
+      "listed: not on the exchange list in data/checks (name match only; subsidiaries of listed groups need a manual check)"
+    ],
     "status": "Needs evidence",
     "tier": "",
     "total_score": 57,
@@ -97,7 +102,6 @@
       "total": 57
     },
     "open_items": [
-      "listed on a stock exchange: not yet checked",
       "owned by a multinational: not yet checked",
       "private-equity or venture backed: not yet checked",
       "state owned: not yet checked",
@@ -105,7 +109,7 @@
       "regular startup-media coverage: not yet checked",
       "no named institutional customer"
     ],
-    "dossier_hash": "8bd9ef4845227002121e67a0fbc5d56b06b8cce024b355cdba28d1d4494b2ab7"
+    "dossier_hash": "12352cbd7af88ef96b2f907fcbf232505364cfd0bfd47662cab6cc76039027a1"
   },
   {
     "company_name": "Fayaz Bakers Ltd",
@@ -132,13 +136,16 @@
     ],
     "retrieved_date": "2026-12-17",
     "notes": "FAILS named-customer test: none seen (AIC Church in Voi is a site neighbour, not a customer). DOUBT: founding year conflict, Standard says 1911, Milling MEA says 1990 single bakery. Staff 500 from photo caption; ~Sh500m turnover (2013). Sites: 8 coast bakeries plus Nairobi plus Voi. Article bodies paywalled. Flags not checked; Business Daily coverage seen only as mainstream. | Founding year disputed between sources (1911 vs 1990); left blank until resolved.",
-    "listed": "unknown",
+    "listed": "no",
     "multinational_owned": "unknown",
     "pe_vc_backed": "unknown",
     "state_owned": "unknown",
     "accelerator_alumni": "unknown",
     "startup_media": "unknown",
     "id": "ke-fayaz-bakers-ltd",
+    "checks": [
+      "listed: not on the exchange list in data/checks (name match only; subsidiaries of listed groups need a manual check)"
+    ],
     "status": "Needs evidence",
     "tier": "",
     "total_score": 36,
@@ -151,7 +158,6 @@
       "total": 36
     },
     "open_items": [
-      "listed on a stock exchange: not yet checked",
       "owned by a multinational: not yet checked",
       "private-equity or venture backed: not yet checked",
       "state owned: not yet checked",
@@ -160,7 +166,7 @@
       "founding year missing",
       "no named institutional customer"
     ],
-    "dossier_hash": "73ca8f786802bd0bd3ef3259ce2bc400d8d674fbb264726fc28acff2a4eb3252"
+    "dossier_hash": "0190e3cede8f83af0b58eb9297e65060430ba5bf567160b76652e6602f216eee"
   },
   {
     "company_name": "Salama Millers",
@@ -186,13 +192,16 @@
     ],
     "retrieved_date": "2026-12-17",
     "notes": "FAILS named-customer test: sells via agents, none named. Single source (Nation) so thin. Founded 2009, registered as company 2016. 30+ hand-packers only, no total headcount. Flags not checked.",
-    "listed": "unknown",
+    "listed": "no",
     "multinational_owned": "unknown",
     "pe_vc_backed": "unknown",
     "state_owned": "unknown",
     "accelerator_alumni": "unknown",
     "startup_media": "unknown",
     "id": "ke-salama-millers",
+    "checks": [
+      "listed: not on the exchange list in data/checks (name match only; subsidiaries of listed groups need a manual check)"
+    ],
     "status": "Needs evidence",
     "tier": "",
     "total_score": 31,
@@ -205,7 +214,6 @@
       "total": 31
     },
     "open_items": [
-      "listed on a stock exchange: not yet checked",
       "owned by a multinational: not yet checked",
       "private-equity or venture backed: not yet checked",
       "state owned: not yet checked",
@@ -213,6 +221,6 @@
       "regular startup-media coverage: not yet checked",
       "no named institutional customer"
     ],
-    "dossier_hash": "b9ef98674cdacf2c2f350443d4f1cb08e20048a3c58a7c5be9a7391749d1a902"
+    "dossier_hash": "781bc8e834793569a4185dc6b632ddb011cfa7d0a06b097036eb424a55ae4fd3"
   }
 ]

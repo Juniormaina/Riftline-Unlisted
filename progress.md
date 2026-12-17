@@ -28,7 +28,9 @@ Phases 2 onward are a proposed order and can be reshuffled once Phase 1 shows ho
 - Expect roughly 1 verified company per 3 to 4 leads; the ~150-lead target stands.
 
 ### Next
-- [ ] Build the central ownership-check lists (listed, multinational, PE/VC) as files in `data/checks/`
+- [x] Central checks built: Kenya exchange list (63 names) and PE/VC portfolio list (17 companies), applied automatically by the pipeline (`data/checks/`)
+- [ ] Extend the PE/VC list: FMO, DEG, Proparco, more AVCA-member firms; add competition-authority merger notices as a multinational-ownership list
+- [ ] Find named customers through procurement award notices for the 4 current leads
 - [ ] Source the Kenya ownership checks: exchange listing list, competition-authority merger notices, PE and VC portfolio pages (see `docs/Sources.md`)
 - [ ] Build the lead list by sector sweep (aim for ~150 leads to reach 50 verified)
 - [ ] Verify each lead against `docs/Validation.md`; record sources in `data/raw/leads.csv`
@@ -51,5 +53,6 @@ Phases 2 onward are a proposed order and can be reshuffled once Phase 1 shows ho
 Each phase repeats Phase 1: ownership sources for the new country first, then sector sweep, then verification. Country-specific registry and exchange sources are added to `docs/Sources.md` when the phase starts.
 
 ## Log
+- 2026-12-17: Central checks added (exchange list, PE/VC list). The PE/VC list is partial: absence never counts as a pass.
 - 2026-12-17: First food and agro sweep: 4 leads, 0 verified. See Phase 1 notes.
 - 2026-12-15: Project restarted as Riftline Unlisted. Scope widened to Africa, unlisted-only rule adopted, phase plan written.
